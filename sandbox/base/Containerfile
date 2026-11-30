@@ -18,7 +18,8 @@
 # AI CLI versions (@opencode/cli, @anthropic-ai/claude-code,
 # @earendil-works/pi-coding-agent) are exact-pinned in ./package.json;
 # Dependabot (npm ecosystem) bumps them via PR weekly. See the
-# "AI CLIs" section below.
+# "AI CLIs" section below. pi's agent-dir packages are pinned the same
+# way in ./pi/packages.json.
 FROM ghcr.io/nvidia/openshell-community/sandboxes/base@sha256:aeef1c63f00e2913ea002ccb3aaf925f338b5c5d70e63576f0d95c16a138044e
 
 # Provided automatically by buildx (amd64 | arm64). Declared here so RUN steps see it.
@@ -138,26 +139,28 @@ RUN npm uninstall -g opencode-ai 2>/dev/null || true; \
 # dir under /sandbox, so every sandbox created from this image starts with
 # the full package set and needs no network at runtime.
 #
-# pi-managed installs (via `pi install`, not global npm) — see the pins
-# below. Install scripts are deliberately disabled: pi shells out to npm
-# without script flags of its own, so NPM_CONFIG_IGNORE_SCRIPTS=1 (the env
-# form of npm's --ignore-scripts) makes those npm runs skip third-party
-# postinstall scripts rather than execute them as root at build time. The
-# affected postinstalls were verified to be no-ops on the host: pi-memory
-# (git hooks for its dev checkout), @ast-grep/cli (platform binaries arrive
-# via optionalDependencies, not scripts), and pi-advisor-flow (a
-# bun-version check). The export is scoped to this RUN only — it must not
-# leak into the image env, where it would silently break sandbox users'
-# own npm installs.
+# Package versions are exact-pinned in ./pi/packages.json — the pi-managed
+# counterpart of the AI-CLI manifest above. Dependabot (npm ecosystem,
+# /sandbox/base/pi, npm-pi-packages group) proposes version-bump PRs weekly;
+# bumping is a PR review, never a manual Containerfile edit. The manifest is
+# also baked to /opt/ai-cli-versions/pi-packages.json so the CI audit can
+# verify the installed set against the pins.
+#
+# Install scripts are deliberately disabled: pi shells out to npm without
+# script flags of its own, so NPM_CONFIG_IGNORE_SCRIPTS=1 (the env form of
+# npm's --ignore-scripts) makes those npm runs skip third-party postinstall
+# scripts rather than execute them as root at build time. The affected
+# postinstalls were verified to be no-ops on the host: pi-memory (git hooks
+# for its dev checkout), @ast-grep/cli (platform binaries arrive via
+# optionalDependencies, not scripts), and pi-advisor-flow (a bun-version
+# check). The export is scoped to this RUN only — it must not leak into the
+# image env, where it would silently break sandbox users' own npm installs.
 ENV PI_CODING_AGENT_DIR=/sandbox/.pi/agent
+COPY pi/packages.json /opt/ai-cli-versions/pi-packages.json
 RUN export NPM_CONFIG_IGNORE_SCRIPTS=1 && \
-    pi install npm:pi-web-access@0.48.0 && \
-    pi install npm:pi-mcp-adapter@7.0.1 && \
-    pi install npm:@quintinshaw/pi-dynamic-workflows@3.15.3 && \
-    pi install npm:@dietrichgebert/ponytail@5.3.3 && \
-    pi install npm:pi-lens@4.5.2 && \
-    pi install npm:pi-memory@0.4.2 && \
-    pi install npm:pi-advisor-flow@0.17.0
+    jq -r '.dependencies | to_entries[] | "\(.key)@\(.value)"' \
+      /opt/ai-cli-versions/pi-packages.json \
+      | xargs -I{} pi install npm:{}
 
 # Plan-mode extension, vendored into this repo for deterministic builds (no
 # build-time curl): index.ts, utils.ts, README.md copied from
