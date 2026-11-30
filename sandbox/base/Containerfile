@@ -160,7 +160,7 @@ COPY pi/packages.json /opt/ai-cli-versions/pi-packages.json
 RUN export NPM_CONFIG_IGNORE_SCRIPTS=1 && \
     jq -r '.dependencies | to_entries[] | "\(.key)@\(.value)"' \
       /opt/ai-cli-versions/pi-packages.json \
-      | xargs -I{} pi install npm:{}
+      | xargs -r -I{} pi install npm:{}
 
 # Snapshot the build-time package declarations. `pi install` records them
 # in /sandbox/.pi/agent/settings.json, but at sandbox creation sandboxctl
