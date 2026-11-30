@@ -98,15 +98,20 @@ jobs:
             *) echo "::error::opencode is expected to be 2.x, got '${OPENCODE_VERSION}'" && exit 1 ;;
           esac
           podman run --rm --entrypoint claude localhost/openshell-sandbox-base:latest-${{ matrix.arch }} --version
-          # Assert the pi coding agent major version (pinned via package.json
-          # alongside the other AI CLIs). 2>&1 like hermes/rea — version
-          # output must be captured wherever pi writes it.
+          # Assert the pi coding agent version EXACTLY against the pin: read
+          # the expected version from the image-baked AI-CLI manifest
+          # (/opt/ai-cli-versions/package.json — where the pins are recorded)
+          # and require `pi --version` to equal it. pi prints the bare semver
+          # (e.g. "1.6.1"); 2>&1 like hermes/rea so the output must match
+          # wherever pi writes it.
+          PI_PINNED="$(podman run --rm --entrypoint jq localhost/openshell-sandbox-base:latest-${{ matrix.arch }} \
+            -r '.dependencies["@earendil-works/pi-coding-agent"]' /opt/ai-cli-versions/package.json)"
+          echo "pi pinned version: ${PI_PINNED}"
           PI_VERSION="$(podman run --rm --entrypoint pi localhost/openshell-sandbox-base:latest-${{ matrix.arch }} --version 2>&1)"
           echo "pi version: ${PI_VERSION}"
-          case "${PI_VERSION}" in
-            *1.*) ;;
-            *) echo "::error::pi is expected to be 1.x, got '${PI_VERSION}'" && exit 1 ;;
-          esac
+          if [ "${PI_VERSION}" != "${PI_PINNED}" ]; then
+            echo "::error::pi is expected to be exactly ${PI_PINNED}, got '${PI_VERSION}'" && exit 1
+          fi
           # Filesystem checks (deterministic, offline) that pi's build-time
           # baking landed: an agent-dir package and the vendored plan-mode
           # extension. Runs as the image's default USER (sandbox) — also
@@ -115,6 +120,36 @@ jobs:
             -d /sandbox/.pi/agent/npm/node_modules/pi-web-access
           podman run --rm --entrypoint test localhost/openshell-sandbox-base:latest-${{ matrix.arch }} \
             -f /sandbox/.pi/agent/extensions/plan-mode/index.ts
+          # Assert the FULL baked-in pi package set and the settings contract
+          # sandboxctl depends on (sandboxctl#247). `pi list` reads only the
+          # local declarations (offline — PI_OFFLINE=1 suppresses pi's network
+          # operations), so EVERY package pinned in the image-baked
+          # /opt/ai-cli-versions/pi-packages.json must appear in its output;
+          # settings.json must carry the build-time packages array; and the
+          # image-settings.json snapshot sandboxctl merges from must exist
+          # beside it, still byte-identical. Also proves the runtime env
+          # (PI_OFFLINE, PI_CODING_AGENT_DIR) is baked into the image config.
+          # Runs as the image's default USER (sandbox), exercising the same
+          # non-root readability the filesystem checks above rely on.
+          podman run --rm --entrypoint bash localhost/openshell-sandbox-base:latest-${{ matrix.arch }} -c '
+            set -euo pipefail
+            echo "--- pi list ---"
+            PI_LIST="$(pi list | sed -E "s/^[[:space:]]+//")"
+            printf "%s\n" "${PI_LIST}"
+            jq -r ".dependencies | to_entries[] | \"npm:\(.key)@\(.value)\"" \
+              /opt/ai-cli-versions/pi-packages.json \
+              | while IFS= read -r src; do
+                  printf "%s\n" "${PI_LIST}" | grep -Fxq "${src}" \
+                    || { echo "pi package missing from pi list: ${src}" >&2; exit 1; }
+                done
+            PI_COUNT="$(jq ".dependencies | length" /opt/ai-cli-versions/pi-packages.json)"
+            jq -e ".packages | type == \"array\" and length == ${PI_COUNT}" \
+              /sandbox/.pi/agent/settings.json > /dev/null
+            test -s /sandbox/.pi/agent/image-settings.json
+            cmp /sandbox/.pi/agent/settings.json /sandbox/.pi/agent/image-settings.json
+            test "${PI_OFFLINE}" = "1"
+            test "${PI_CODING_AGENT_DIR}" = "/sandbox/.pi/agent"
+          '
           # Run the Electron check as root with its own timeout: matches the
           # buildah RUN context (root) where the same verification passes, and
           # timeout prevents any lingering X session from stalling the step.
