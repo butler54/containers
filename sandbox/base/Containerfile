@@ -180,6 +180,8 @@ RUN cp /sandbox/.pi/agent/settings.json /sandbox/.pi/agent/image-settings.json
 #   https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/plan-mode
 # at upstream commit b724007e7fd44d6daee0571443ebded8224b042a.
 # Re-vendor by re-copying those three files over sandbox/base/pi/plan-mode/.
+# LICENSE (upstream MIT text) and PROVENANCE.md (provenance + known
+# limitations) are repo-added companions — keep them when re-vendoring.
 COPY pi/plan-mode/ /sandbox/.pi/agent/extensions/plan-mode/
 
 # The pi install steps above ran as root. /sandbox is the sandbox user's
