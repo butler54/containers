@@ -185,9 +185,19 @@ COPY pi/plan-mode/ /sandbox/.pi/agent/extensions/plan-mode/
 # The pi install steps above ran as root. /sandbox is the sandbox user's
 # persisted home, so hand the baked agent dir to the sandbox user — same
 # approach the thin layers use for their /sandbox config staging
-# (`chown -R sandbox:sandbox /sandbox`) — scoped to .pi only, and keep it
-# world-readable so arbitrary-uid OpenShift SCC runtimes can read it.
-RUN chown -R sandbox:sandbox /sandbox/.pi && chmod -R o+rX /sandbox/.pi
+# (`chown -R sandbox:sandbox /sandbox`) — scoped to .pi only.
+#
+# Unlike /opt tooling, the agent dir is WRITTEN at runtime: pi records
+# sessions under sessions/, the memory packages write memory/, and settings
+# edits rewrite settings.json. OpenShift SCC sandboxes run as arbitrary
+# uids that own nothing in the image, so the tree must be world-writable
+# (a+rwX), not merely world-readable — matching the permissiveness
+# /sandbox content already carries as the sandbox user's home.
+# Pre-create sessions/ and memory/ here so they receive this ownership and
+# mode now, rather than being created by whichever arbitrary uid runs pi
+# first.
+RUN mkdir -p /sandbox/.pi/agent/sessions /sandbox/.pi/agent/memory && \
+    chown -R sandbox:sandbox /sandbox/.pi && chmod -R a+rwX /sandbox/.pi
 
 # Runtime: disable pi's update checks / telemetry / phone-homes; updates
 # happen only via container rebuilds (Dependabot pins). MUST stay AFTER the
