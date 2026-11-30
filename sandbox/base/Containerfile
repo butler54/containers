@@ -138,13 +138,20 @@ RUN npm uninstall -g opencode-ai 2>/dev/null || true; \
 # dir under /sandbox, so every sandbox created from this image starts with
 # the full package set and needs no network at runtime.
 #
-# The pins below are pi-managed (installed via `pi install`, not global
-# npm), so Dependabot's npm ecosystem does not track them — bump them
-# manually in this file. pi shells out to npm for these installs; nothing
-# in this image's npm config blocks install scripts (--no-audit/--no-fund
-# only), so pi packages' postinstalls run normally.
+# pi-managed installs (via `pi install`, not global npm) — see the pins
+# below. Install scripts are deliberately disabled: pi shells out to npm
+# without script flags of its own, so NPM_CONFIG_IGNORE_SCRIPTS=1 (the env
+# form of npm's --ignore-scripts) makes those npm runs skip third-party
+# postinstall scripts rather than execute them as root at build time. The
+# affected postinstalls were verified to be no-ops on the host: pi-memory
+# (git hooks for its dev checkout), @ast-grep/cli (platform binaries arrive
+# via optionalDependencies, not scripts), and pi-advisor-flow (a
+# bun-version check). The export is scoped to this RUN only — it must not
+# leak into the image env, where it would silently break sandbox users'
+# own npm installs.
 ENV PI_CODING_AGENT_DIR=/sandbox/.pi/agent
-RUN pi install npm:pi-web-access@0.48.0 && \
+RUN export NPM_CONFIG_IGNORE_SCRIPTS=1 && \
+    pi install npm:pi-web-access@0.48.0 && \
     pi install npm:pi-mcp-adapter@7.0.1 && \
     pi install npm:@quintinshaw/pi-dynamic-workflows@3.15.3 && \
     pi install npm:@dietrichgebert/ponytail@5.3.3 && \
