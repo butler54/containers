@@ -31,9 +31,10 @@ updates:
       - "dependencies"
       - "sandbox"
 
-  # AI CLI versions pinned in sandbox/base/package.json (opencode-ai,
-  # @anthropic-ai/claude-code). Source of version-bump PRs for the sandbox
-  # base image tooling; the Containerfile installs from that manifest.
+  # AI CLI versions pinned in sandbox/base/package.json (@opencode/cli,
+  # @anthropic-ai/claude-code, @earendil-works/pi-coding-agent). Source of
+  # version-bump PRs for the sandbox base image tooling; the Containerfile
+  # installs from that manifest.
   - package-ecosystem: "npm"
     directories:
       - "/sandbox/base"
@@ -43,6 +44,30 @@ updates:
     # All npm bumps in /sandbox/base land in ONE grouped PR per cycle.
     groups:
       npm-ai-clis:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "sandbox"
+
+  # pi coding-agent packages pinned in sandbox/base/pi/packages.json
+  # (pi-web-access, pi-mcp-adapter, @quintinshaw/pi-dynamic-workflows,
+  # @dietrichgebert/ponytail, pi-lens, pi-memory, pi-advisor-flow) — baked
+  # into the shared agent dir (/sandbox/.pi/agent) by the base Containerfile
+  # via `pi install npm:<name>@<version>`. These are pi-managed installs,
+  # not global npm, but the manifest is a plain package.json so Dependabot
+  # tracks it exactly like the AI-CLI pins above: bump PRs against the
+  # manifest, Containerfile installs from it.
+  - package-ecosystem: "npm"
+    directories:
+      - "/sandbox/base/pi"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # All pi package bumps land in ONE grouped PR per cycle.
+    groups:
+      npm-pi-packages:
         patterns:
           - "*"
     open-pull-requests-limit: 5

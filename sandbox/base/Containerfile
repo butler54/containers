@@ -15,9 +15,11 @@
 # build FROM our own freshly-published base in the same workflow, so they
 # reference it by tag (${BASE_IMAGE}) rather than a digest.
 #
-# AI CLI versions (@opencode/cli, @anthropic-ai/claude-code) are exact-pinned in
-# ./package.json; Dependabot (npm ecosystem) bumps them via PR weekly. See the
-# "AI CLIs" section below.
+# AI CLI versions (@opencode/cli, @anthropic-ai/claude-code,
+# @earendil-works/pi-coding-agent) are exact-pinned in ./package.json;
+# Dependabot (npm ecosystem) bumps them via PR weekly. See the
+# "AI CLIs" section below. pi's agent-dir packages are pinned the same
+# way in ./pi/packages.json.
 FROM ghcr.io/nvidia/openshell-community/sandboxes/base@sha256:aeef1c63f00e2913ea002ccb3aaf925f338b5c5d70e63576f0d95c16a138044e
 
 # Provided automatically by buildx (amd64 | arm64). Declared here so RUN steps see it.
@@ -102,13 +104,15 @@ RUN GLAB_VERSION=$(curl -sfS --retry 6 --retry-delay 15 --retry-all-errors \
       | tar -xz --strip-components=1 -C /usr/local/bin bin/glab && \
     chmod 755 /usr/local/bin/glab
 
-# === AI CLIs (OpenCode + Claude Code) ===
+# === AI CLIs (OpenCode + Claude Code + pi) ===
 # Versions are exact-pinned in ./package.json — the single source of truth.
 # Dependabot (npm ecosystem, /sandbox/base) proposes version-bump PRs weekly;
 # bumping a version is a PR review, not a manual Containerfile edit.
 # Claude Code is pinned too (previously @latest) so rebuilt images are byte-
 # reproducible: same commit → same CLI versions. The pinned manifest is kept
 # on the image at /opt/ai-cli-versions/ for runtime version auditing.
+# pi's agent-dir packages (not global npm) are baked in separately — see the
+# "pi coding agent" section below.
 #
 # Installed explicitly rather than inheriting whatever the upstream base
 # bundles (upstream has gone 2+ months between publishes; an old baked-in
@@ -127,6 +131,81 @@ RUN npm uninstall -g opencode-ai 2>/dev/null || true; \
       /opt/ai-cli-versions/package.json \
       | xargs -r npm install -g --no-audit --no-fund && \
     command -v opencode
+
+# === pi coding agent (pi.dev) — agent-dir package set ===
+# The pi CLI itself comes from the AI CLIs step above (exact-pinned in
+# ./package.json; npm links the `pi` bin into the global prefix, on PATH).
+# Its agent-dir packages are baked here at BUILD time into a shared agent
+# dir under /sandbox, so every sandbox created from this image starts with
+# the full package set and needs no network at runtime.
+#
+# Package versions are exact-pinned in ./pi/packages.json — the pi-managed
+# counterpart of the AI-CLI manifest above. Dependabot (npm ecosystem,
+# /sandbox/base/pi, npm-pi-packages group) proposes version-bump PRs weekly;
+# bumping is a PR review, never a manual Containerfile edit. The manifest is
+# also baked to /opt/ai-cli-versions/pi-packages.json so the CI audit can
+# verify the installed set against the pins.
+#
+# Install scripts are deliberately disabled: pi shells out to npm without
+# script flags of its own, so NPM_CONFIG_IGNORE_SCRIPTS=1 (the env form of
+# npm's --ignore-scripts) makes those npm runs skip third-party postinstall
+# scripts rather than execute them as root at build time. The affected
+# postinstalls were verified to be no-ops on the host: pi-memory (git hooks
+# for its dev checkout), @ast-grep/cli (platform binaries arrive via
+# optionalDependencies, not scripts), and pi-advisor-flow (a bun-version
+# check). The export is scoped to this RUN only — it must not leak into the
+# image env, where it would silently break sandbox users' own npm installs.
+ENV PI_CODING_AGENT_DIR=/sandbox/.pi/agent
+COPY pi/packages.json /opt/ai-cli-versions/pi-packages.json
+RUN export NPM_CONFIG_IGNORE_SCRIPTS=1 && \
+    jq -r '.dependencies | to_entries[] | "\(.key)@\(.value)"' \
+      /opt/ai-cli-versions/pi-packages.json \
+      | xargs -r -I{} pi install npm:{}
+
+# Snapshot the build-time package declarations. `pi install` records them
+# in /sandbox/.pi/agent/settings.json, but at sandbox creation sandboxctl
+# REPLACES that file with the host's staged settings — which carry no
+# packages, since the host has no knowledge of the image's package set —
+# leaving pi running with zero packages. image-settings.json is the merge
+# source for that contract (sandboxctl#247): at sandbox creation,
+# sandboxctl merges the `packages` (and changelog) keys from this snapshot
+# into the staged settings before the sandbox starts. It must be a copy of
+# the post-install settings.json taken before anything else can touch it,
+# and it lives inside /sandbox/.pi so the chown/chmod step below gives it
+# the same ownership and permissions as the rest of the agent dir.
+RUN cp /sandbox/.pi/agent/settings.json /sandbox/.pi/agent/image-settings.json
+
+# Plan-mode extension, vendored into this repo for deterministic builds (no
+# build-time curl): index.ts, utils.ts, README.md copied from
+#   https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/plan-mode
+# at upstream commit b724007e7fd44d6daee0571443ebded8224b042a.
+# Re-vendor by re-copying those three files over sandbox/base/pi/plan-mode/.
+# LICENSE (upstream MIT text) and PROVENANCE.md (provenance + known
+# limitations) are repo-added companions — keep them when re-vendoring.
+COPY pi/plan-mode/ /sandbox/.pi/agent/extensions/plan-mode/
+
+# The pi install steps above ran as root. /sandbox is the sandbox user's
+# persisted home, so hand the baked agent dir to the sandbox user — same
+# approach the thin layers use for their /sandbox config staging
+# (`chown -R sandbox:sandbox /sandbox`) — scoped to .pi only.
+#
+# Unlike /opt tooling, the agent dir is WRITTEN at runtime: pi records
+# sessions under sessions/, the memory packages write memory/, and settings
+# edits rewrite settings.json. OpenShift SCC sandboxes run as arbitrary
+# uids that own nothing in the image, so the tree must be world-writable
+# (a+rwX), not merely world-readable — matching the permissiveness
+# /sandbox content already carries as the sandbox user's home.
+# Pre-create sessions/ and memory/ here so they receive this ownership and
+# mode now, rather than being created by whichever arbitrary uid runs pi
+# first.
+RUN mkdir -p /sandbox/.pi/agent/sessions /sandbox/.pi/agent/memory && \
+    chown -R sandbox:sandbox /sandbox/.pi && chmod -R a+rwX /sandbox/.pi
+
+# Runtime: disable pi's update checks / telemetry / phone-homes; updates
+# happen only via container rebuilds (Dependabot pins). MUST stay AFTER the
+# `pi install` steps above — PI_OFFLINE suppresses pi's network operations,
+# which would break build-time package installation.
+ENV PI_OFFLINE=1
 
 # === Node global tools ===
 RUN npm install -g @googleworkspace/cli

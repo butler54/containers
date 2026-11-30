@@ -1,0 +1,15 @@
+{
+  "name": "openshell-sandbox-base-pi-packages",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Exact-pinned pi coding-agent packages baked into the shared agent dir (/sandbox/.pi/agent) of the openshell sandbox base image. Single source of truth — Dependabot (npm ecosystem, /sandbox/base/pi) proposes version bumps via PR; the Containerfile installs from this file with `pi install npm:<name>@<version>`, never inline pins.",
+  "dependencies": {
+    "pi-web-access": "0.48.0",
+    "pi-mcp-adapter": "7.0.1",
+    "@quintinshaw/pi-dynamic-workflows": "3.15.3",
+    "@dietrichgebert/ponytail": "5.3.3",
+    "pi-lens": "4.5.2",
+    "pi-memory": "0.4.2",
+    "pi-advisor-flow": "0.17.0"
+  }
+}
