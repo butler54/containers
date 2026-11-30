@@ -162,6 +162,19 @@ RUN export NPM_CONFIG_IGNORE_SCRIPTS=1 && \
       /opt/ai-cli-versions/pi-packages.json \
       | xargs -I{} pi install npm:{}
 
+# Snapshot the build-time package declarations. `pi install` records them
+# in /sandbox/.pi/agent/settings.json, but at sandbox creation sandboxctl
+# REPLACES that file with the host's staged settings — which carry no
+# packages, since the host has no knowledge of the image's package set —
+# leaving pi running with zero packages. image-settings.json is the merge
+# source for that contract (sandboxctl#247): at sandbox creation,
+# sandboxctl merges the `packages` (and changelog) keys from this snapshot
+# into the staged settings before the sandbox starts. It must be a copy of
+# the post-install settings.json taken before anything else can touch it,
+# and it lives inside /sandbox/.pi so the chown/chmod step below gives it
+# the same ownership and permissions as the rest of the agent dir.
+RUN cp /sandbox/.pi/agent/settings.json /sandbox/.pi/agent/image-settings.json
+
 # Plan-mode extension, vendored into this repo for deterministic builds (no
 # build-time curl): index.ts, utils.ts, README.md copied from
 #   https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/plan-mode
