@@ -1,0 +1,36 @@
+# The Trustee CVM's Bootstrap Helper (trustee-bootstrap).
+#
+# trustee-bootstrap ships its own Containerfile next to the code
+# (cmd/bootstrap-helper/Containerfile). It cannot be used here directly
+# because it builds from the repository root, and this repository only holds
+# container recipes. So this file builds the same binary from the same
+# sources at one pinned commit, with the same build flags, and lands it in the
+# same place: a static binary on scratch, no shell, no user, no package
+# manager.
+#
+# Pin TB_COMMIT, not a branch: the digest of the published image is what the
+# CoCo pattern chart pins, and a moving branch would make the two disagree.
+#
+# Build (from the repository root):
+#   podman build -f standard-ghcr/trustee-bootstrap-helper/Containerfile \
+#     -t trustee-bootstrap-helper standard-ghcr/trustee-bootstrap-helper
+
+FROM docker.io/library/golang:1.26.4-alpine@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648 AS build
+
+# git is only needed to fetch the pinned source; it does not reach the final image.
+RUN apk add --no-cache git
+
+ARG TB_REPO=https://github.com/butler54/trustee-bootstrap
+ARG TB_COMMIT=849b1127e7859ab2a55a88a3320156cda5d7db75
+
+RUN git clone --quiet "${TB_REPO}" /src \
+ && git -C /src checkout --quiet "${TB_COMMIT}" \
+ && test "$(git -C /src rev-parse HEAD)" = "${TB_COMMIT}"
+
+WORKDIR /src
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' \
+        -o /out/bootstrap-helper ./cmd/bootstrap-helper
+
+FROM scratch
+COPY --from=build /out/bootstrap-helper /bootstrap-helper
+ENTRYPOINT ["/bootstrap-helper"]
