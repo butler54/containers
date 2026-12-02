@@ -37,6 +37,49 @@ permissions:
   contents: read
 
 jobs:
+  # ---- Ponytail pin lockstep: one version across both base-image bakes ----
+  # @dietrichgebert/ponytail is baked into the base image twice, from two
+  # separately Dependabot-tracked manifests: the opencode plugin
+  # (sandbox/base/opencode/package.json, group npm-opencode-plugins) and the
+  # pi agent-dir package (sandbox/base/pi/packages.json, group
+  # npm-pi-packages). Each grouped bump PR's audits only check the manifest
+  # they touch against the image they build, so on their own they cannot
+  # catch a one-sided bump — and both bakes ship in the SAME image, with both
+  # agents sharing ~/.config/ponytail/config.json, so a version split
+  # (opencode plugin 5.4 + pi extension 5.3.3) is unreviewable. This cheap,
+  # podman-free job is the cross-manifest guard; it runs before the slow
+  # image builds on every trigger.
+  manifest-lockstep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Assert @dietrichgebert/ponytail pin matches across manifests
+        run: |
+          set -euo pipefail
+          OPENCODE_MANIFEST=sandbox/base/opencode/package.json
+          PI_MANIFEST=sandbox/base/pi/packages.json
+          # Version from dependencies or devDependencies — whichever the
+          # manifest uses.
+          pin() {
+            jq -r '(.dependencies // {})["@dietrichgebert/ponytail"] // (.devDependencies // {})["@dietrichgebert/ponytail"] // empty' "$1"
+          }
+          OPENCODE_PIN="$(pin "${OPENCODE_MANIFEST}")"
+          PI_PIN="$(pin "${PI_MANIFEST}")"
+          echo "opencode plugin pin (${OPENCODE_MANIFEST}): ${OPENCODE_PIN:-<absent>}"
+          echo "pi package pin (${PI_MANIFEST}): ${PI_PIN:-<absent>}"
+          # An absent entry means the bake silently lost its pin.
+          if [ -z "${OPENCODE_PIN}" ]; then
+            echo "::error::@dietrichgebert/ponytail is not pinned in ${OPENCODE_MANIFEST}" && exit 1
+          fi
+          if [ -z "${PI_PIN}" ]; then
+            echo "::error::@dietrichgebert/ponytail is not pinned in ${PI_MANIFEST}" && exit 1
+          fi
+          if [ "${OPENCODE_PIN}" != "${PI_PIN}" ]; then
+            echo "::error::@dietrichgebert/ponytail pin mismatch: ${OPENCODE_MANIFEST} has ${OPENCODE_PIN}, ${PI_MANIFEST} has ${PI_PIN} — bump BOTH manifests in one change (plus the butler54/settings vendored copy)" && exit 1
+          fi
+          echo "lockstep ok: @dietrichgebert/ponytail ${PI_PIN}"
+
   # ---- Base image: build each arch natively with buildah, push a per-arch tag ----
   base:
     # Always builds (incl. PRs — pre-merge validation, FR-006); publishes only
