@@ -83,7 +83,11 @@ jobs:
   # ---- Base image: build each arch natively with buildah, push a per-arch tag ----
   base:
     # Always builds (incl. PRs — pre-merge validation, FR-006); publishes only
-    # when not triggered by a pull_request.
+    # when not triggered by a pull_request. Gated on manifest-lockstep: a
+    # one-sided ponytail pin bump must fail before anything is built, otherwise
+    # the downstream manifest/publish chain (base → base-manifest → layers →
+    # layers-manifest) still ships inconsistent images.
+    needs: manifest-lockstep
     permissions:
       contents: read
       packages: write
