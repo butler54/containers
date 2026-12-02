@@ -68,6 +68,9 @@ no external registry secret needed):
   authoritative whenever one is present. The pi ponytail extension is a separate pin
   (`sandbox/base/pi/packages.json`); its mode in pi sandboxes comes from the host's
   `~/.config/ponytail/config.json`, which `sandboxctl` stages (butler54/sandboxctl#331).
+  A ponytail bump must move **both** manifests in one change — the `manifest-lockstep`
+  CI job fails a PR that bumps only one — and then re-vendor the settings repo's copy
+  (re-vendor procedure: `butler54/settings` `docs/ponytail-opencode.md` + `PROVENANCE.md`).
 - **GSD** defaults to the `adaptive` model profile; the opus (high-end) tier is patched
   to `claude-opus-4-8[1m]` (Opus 4.8, 1M context) in the base catalog.
 - **draw.io** is installed for headless diagram export via xvfb
