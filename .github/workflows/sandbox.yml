@@ -150,6 +150,24 @@ jobs:
             test "${PI_OFFLINE}" = "1"
             test "${PI_CODING_AGENT_DIR}" = "/sandbox/.pi/agent"
           '
+          # Filesystem + manifest checks that the opencode plugin bake
+          # landed: the VERBATIM npm package under the sandbox global
+          # config root's plugins dir — entrypoint at the nested
+          # .opencode/plugins/ponytail.mjs path (package.json "exports"),
+          # version exactly the /opt/ai-cli-versions/opencode-plugins.json
+          # pin, and NO node_modules (the package has zero deps). Runs as
+          # the image's default USER (sandbox) — proves non-root
+          # readability, same as the pi checks above.
+          podman run --rm --entrypoint bash localhost/openshell-sandbox-base:latest-${{ matrix.arch }} -c '
+            set -euo pipefail
+            cd /sandbox/.config/opencode/plugins/ponytail
+            test -f .opencode/plugins/ponytail.mjs
+            test -f package.json
+            PINNED="$(jq -r ".dependencies[\"@dietrichgebert/ponytail\"]" /opt/ai-cli-versions/opencode-plugins.json)"
+            test "$(jq -r .version package.json)" = "${PINNED}"
+            test ! -e node_modules
+            test -d skills
+          '
           # Run the Electron check as root with its own timeout: matches the
           # buildah RUN context (root) where the same verification passes, and
           # timeout prevents any lingering X session from stalling the step.

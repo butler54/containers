@@ -75,6 +75,29 @@ updates:
       - "dependencies"
       - "sandbox"
 
+  # opencode plugins pinned in sandbox/base/opencode/package.json
+  # (@dietrichgebert/ponytail) — baked into the sandbox global config root
+  # (/sandbox/.config/opencode/plugins) by the base Containerfile via
+  # `npm pack` + tar extract of the exact tarball. Same pattern as the
+  # AI-CLI pins above: a plain package.json manifest Dependabot tracks
+  # (the npm ecosystem requires that exact filename) — bump PRs against
+  # the manifest, Containerfile installs from it.
+  - package-ecosystem: "npm"
+    directories:
+      - "/sandbox/base/opencode"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # All opencode plugin bumps land in ONE grouped PR per cycle.
+    groups:
+      npm-opencode-plugins:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "sandbox"
+
   # Slack SDK pins in sandbox/hermes/requirements.txt (slack-bolt, slack-sdk)
   # — baked into the hermes layer's venv by its Containerfile so the Slack
   # platform works under the no-pypi sandbox egress policy. Same pattern as

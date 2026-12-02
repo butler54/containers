@@ -207,6 +207,53 @@ RUN mkdir -p /sandbox/.pi/agent/sessions /sandbox/.pi/agent/memory && \
 # which would break build-time package installation.
 ENV PI_OFFLINE=1
 
+# === opencode plugins — @dietrichgebert/ponytail ===
+# opencode 2.x auto-discovers plugins as children of the global config
+# root's plugins/ dir (~/.config/opencode/plugins). The sandbox home is
+# /sandbox, so baking the plugin into /sandbox/.config/opencode/plugins
+# gives every opencode sandbox ponytail with zero network and zero config
+# — even when the creating host stages no plugins of its own
+# (belt-and-braces with sandboxctl's host staging, which copies
+# ~/.config/opencode/plugins over this path with dirs_exist_ok=True, so
+# the host copy stays authoritative whenever one is present).
+#
+# Plugin versions are exact-pinned in ./opencode/package.json — the
+# opencode-plugin counterpart of the AI-CLI manifest, and named
+# package.json deliberately: Dependabot's npm ecosystem only tracks a
+# manifest literally named package.json. Dependabot (npm ecosystem,
+# /sandbox/base/opencode, npm-opencode-plugins group) proposes
+# version-bump PRs weekly; bumping is a PR review, never a manual
+# Containerfile edit. The manifest is also baked to
+# /opt/ai-cli-versions/opencode-plugins.json so the CI audit can verify
+# the installed plugin against the pin.
+#
+# Installed as the VERBATIM npm package: `npm pack` fetches the exact
+# tarball and tar extracts it (stripping npm's package/ prefix). No `npm
+# install` — the package has zero dependencies, node_modules must NOT
+# exist, and the entrypoint is the nested .opencode/plugins/ponytail.mjs
+# (package.json "exports"), which arrives inside the tarball. `npm pack`
+# runs no package lifecycle scripts, so — unlike the `pi install` step —
+# no ignore-scripts armoring is needed.
+COPY opencode/package.json /opt/ai-cli-versions/opencode-plugins.json
+RUN PONYTAIL_PIN="$(jq -r '.dependencies["@dietrichgebert/ponytail"]' \
+      /opt/ai-cli-versions/opencode-plugins.json)" && \
+    cd /tmp && TGZ="$(npm pack "@dietrichgebert/ponytail@${PONYTAIL_PIN}")" && \
+    mkdir -p /sandbox/.config/opencode/plugins/ponytail && \
+    tar -xzf "/tmp/${TGZ}" -C /sandbox/.config/opencode/plugins/ponytail --strip-components=1 && \
+    rm -f "/tmp/${TGZ}" && \
+    test -f /sandbox/.config/opencode/plugins/ponytail/.opencode/plugins/ponytail.mjs && \
+    test ! -e /sandbox/.config/opencode/plugins/ponytail/node_modules
+
+# The plugin install above ran as root. /sandbox is the sandbox user's
+# persisted home, so hand the baked config tree to the sandbox user — same
+# approach as the pi agent dir above and the thin layers' /sandbox config
+# staging — scoped to .config only. World-writable (a+rwX), not merely
+# readable: arbitrary-uid OpenShift SCC sandboxes must be able to write
+# opencode state (e.g. the ponytail plugin's .ponytail-active mode file)
+# and sandboxctl's host-staging merge must be able to overwrite the
+# plugin tree.
+RUN chown -R sandbox:sandbox /sandbox/.config && chmod -R a+rwX /sandbox/.config
+
 # === Node global tools ===
 RUN npm install -g @googleworkspace/cli
 # mermaid-cli's puppeteer tries to download Chrome — skip it, we use playwright's

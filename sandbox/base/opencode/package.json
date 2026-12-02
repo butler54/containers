@@ -1,0 +1,9 @@
+{
+  "name": "openshell-sandbox-base-opencode-plugins",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Exact-pinned opencode plugins baked into the sandbox global config root (/sandbox/.config/opencode/plugins) of the openshell sandbox base image. Single source of truth — the file MUST be named package.json (the filename Dependabot's npm ecosystem requires); Dependabot (npm ecosystem, /sandbox/base/opencode) proposes version bumps via PR; the Containerfile installs from this file with `npm pack` + tar extract, never inline pins.",
+  "dependencies": {
+    "@dietrichgebert/ponytail": "5.3.3"
+  }
+}
