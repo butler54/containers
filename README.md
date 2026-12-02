@@ -59,6 +59,15 @@ no external registry secret needed):
 - **No user-specific config** is baked in. Git identity is injected at sandbox creation
   by `sandboxctl` (from its `[identity]` config); the `GIT_USER_NAME` / `GIT_USER_EMAIL`
   build ARGs are an optional local-build override only.
+- **opencode plugins:** the base image bakes `@dietrichgebert/ponytail`
+  (exact-pinned in `sandbox/base/opencode/package.json`, Dependabot-tracked) into the
+  sandbox global config root (`/sandbox/.config/opencode/plugins/ponytail/`) as the
+  verbatim npm package. opencode 2.x auto-discovers plugins there, so every opencode
+  sandbox starts with ponytail active even when the creating host stages no plugins —
+  host staging merges over the bake (`dirs_exist_ok=True`), so a host copy stays
+  authoritative whenever one is present. The pi ponytail extension is a separate pin
+  (`sandbox/base/pi/packages.json`); its mode in pi sandboxes comes from the host's
+  `~/.config/ponytail/config.json`, which `sandboxctl` stages (butler54/sandboxctl#331).
 - **GSD** defaults to the `adaptive` model profile; the opus (high-end) tier is patched
   to `claude-opus-4-8[1m]` (Opus 4.8, 1M context) in the base catalog.
 - **draw.io** is installed for headless diagram export via xvfb
