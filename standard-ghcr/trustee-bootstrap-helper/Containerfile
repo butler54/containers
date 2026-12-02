@@ -1,10 +1,5 @@
 # The Trustee CVM's Bootstrap Helper (trustee-bootstrap).
 #
-# Built from the POC fork, not from upstream: the CLI and this helper must
-# agree on the sealed-config checks (the fork accepts `DenyAll` as an admin
-# mode, which the upstream helper refuses). Same commit as the CLI the runbook
-# builds.
-#
 # trustee-bootstrap ships its own Containerfile next to the code
 # (cmd/bootstrap-helper/Containerfile). It cannot be used here directly
 # because it builds from the repository root, and this repository only holds
@@ -26,7 +21,7 @@ FROM docker.io/library/golang:1.26.4-alpine@sha256:3ad57304ad93bbec8548a0437ad9e
 RUN apk add --no-cache git
 
 ARG TB_REPO=https://github.com/butler54/trustee-bootstrap
-ARG TB_COMMIT=6ea2c72e807a2ec371954e032de35f912645dc61
+ARG TB_COMMIT=849b1127e7859ab2a55a88a3320156cda5d7db75
 
 RUN git clone --quiet "${TB_REPO}" /src \
  && git -C /src checkout --quiet "${TB_COMMIT}" \
