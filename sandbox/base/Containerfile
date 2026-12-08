@@ -53,9 +53,14 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 RUN npx playwright install --with-deps chromium 2>/dev/null || true
 RUN chmod -R o+rx /opt/playwright
 
-# Puppeteer config — point at playwright Chromium, skip runtime downloads
+# Puppeteer config — point at playwright Chromium, skip runtime downloads.
+# Chromium aborts with "Operation not permitted" on the zygote/userns sandbox
+# setup the runtime blocks, so disable it with --no-zygote; the sandbox /dev/shm
+# is too small for Chromium, hence --disable-dev-shm-usage.
+# shortcut: Chromium's sandbox is fully disabled image-wide — render only
+# trusted/agent-authored mermaid input, never untrusted diagrams.
 RUN CHROME=$(find /opt/playwright -name chrome -type f 2>/dev/null | head -1) && \
-    printf '{"executablePath":"%s","args":["--no-sandbox","--disable-gpu"]}\n' "$CHROME" \
+    printf '{"executablePath":"%s","args":["--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--no-zygote"]}\n' "$CHROME" \
       > /usr/local/lib/puppeteer-config.json && \
     printf 'export PUPPETEER_EXECUTABLE_PATH=%s\nexport PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true\nexport PUPPETEER_CONFIG=/usr/local/lib/puppeteer-config.json\n' "$CHROME" \
       > /etc/profile.d/puppeteer.sh && \
@@ -63,7 +68,8 @@ RUN CHROME=$(find /opt/playwright -name chrome -type f 2>/dev/null | head -1) &&
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
     PUPPETEER_CONFIG=/usr/local/lib/puppeteer-config.json
 
-# mmdc wrapper — always injects puppeteer config (--no-sandbox + playwright Chromium)
+# mmdc wrapper — always injects puppeteer config (--no-sandbox, --no-zygote,
+# --disable-dev-shm-usage + playwright Chromium)
 # Installed after mermaid-cli below; /usr/local/bin takes priority over /usr/bin
 # (placeholder — actual wrapper created after npm install)
 
