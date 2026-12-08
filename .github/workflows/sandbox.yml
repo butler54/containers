@@ -220,6 +220,27 @@ jobs:
           # timeout prevents any lingering X session from stalling the step.
           podman run --rm --user root --entrypoint timeout localhost/openshell-sandbox-base:latest-${{ matrix.arch }} \
             90 xvfb-run -a drawio --no-sandbox --disable-gpu --version
+          # Assert the baked puppeteer config carries all four Chromium args
+          # (issue #59: the runtime blocks the zygote/userns sandbox, so a
+          # missing --no-zygote aborts Chromium at launch).
+          podman run --rm --entrypoint jq localhost/openshell-sandbox-base:latest-${{ matrix.arch }} -e \
+            '.args | sort == (["--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--no-zygote"] | sort)' \
+            /usr/local/lib/puppeteer-config.json > /dev/null
+          # Smoke: mmdc render as the default USER (sandbox) — the only
+          # PR-time proof that Chromium actually launches via the baked
+          # puppeteer config (the speckit-docs PR job builds FROM the
+          # published base, so it cannot see this PR's config). timeout
+          # guards against a hung browser stalling the step. Note: rootless
+          # podman on GH runners may still allow the zygote sandbox, so the
+          # jq args assertion above is the real #59 regression guard; this
+          # proves launch + non-root rendering only.
+          podman run --rm --entrypoint bash localhost/openshell-sandbox-base:latest-${{ matrix.arch }} -c '
+            set -euo pipefail
+            cd "$(mktemp -d)"
+            printf "flowchart TD\n  A --> B\n" > smoke.mmd
+            timeout 90 mmdc -i smoke.mmd -o smoke.png
+            test -s smoke.png
+          '
 
       - name: Push base (${{ matrix.arch }})
         if: github.event_name != 'pull_request'
