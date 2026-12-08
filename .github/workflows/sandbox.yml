@@ -230,7 +230,10 @@ jobs:
           # PR-time proof that Chromium actually launches via the baked
           # puppeteer config (the speckit-docs PR job builds FROM the
           # published base, so it cannot see this PR's config). timeout
-          # guards against a hung browser stalling the step.
+          # guards against a hung browser stalling the step. Note: rootless
+          # podman on GH runners may still allow the zygote sandbox, so the
+          # jq args assertion above is the real #59 regression guard; this
+          # proves launch + non-root rendering only.
           podman run --rm --entrypoint bash localhost/openshell-sandbox-base:latest-${{ matrix.arch }} -c '
             set -euo pipefail
             cd "$(mktemp -d)"
