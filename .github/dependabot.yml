@@ -1,4 +1,9 @@
 version: 2
+# Dependabot only applies labels that already exist in the repository. The
+# `dependencies`, `sandbox`, and `github-actions` labels referenced here were
+# never created, so every update PR logged a "labels could not be found"
+# warning and arrived unlabeled. Create those labels first, then add the
+# per-ecosystem `labels:` blocks back to restore filtering.
 updates:
   # Base image FROM digest pins across all Containerfiles. Dependabot only tracks
   # images pinned by digest (literal `FROM image@sha256:...`); the sandbox thin
@@ -27,9 +32,6 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "sandbox"
 
   # AI CLI versions pinned in sandbox/base/package.json (@opencode/cli,
   # @anthropic-ai/claude-code, @earendil-works/pi-coding-agent). Source of
@@ -47,9 +49,6 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "sandbox"
 
   # pi coding-agent packages pinned in sandbox/base/pi/packages.json
   # (pi-web-access, pi-mcp-adapter, @quintinshaw/pi-dynamic-workflows,
@@ -71,9 +70,6 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "sandbox"
 
   # opencode plugins pinned in sandbox/base/opencode/package.json
   # (@dietrichgebert/ponytail) — baked into the sandbox global config root
@@ -94,9 +90,6 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "sandbox"
 
   # Slack SDK pins in sandbox/hermes/requirements.txt (slack-bolt, slack-sdk)
   # — baked into the hermes layer's venv by its Containerfile so the Slack
@@ -114,9 +107,6 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "sandbox"
 
   # GitHub Actions used by the workflows (docker/*, actions/*, redhat-actions/*).
   - package-ecosystem: "github-actions"
@@ -129,6 +119,3 @@ updates:
       github-actions:
         patterns:
           - "*"
-    labels:
-      - "dependencies"
-      - "github-actions"
