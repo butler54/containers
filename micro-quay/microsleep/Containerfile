@@ -2,7 +2,7 @@
 # available in ubi9-micro, so binaries are removed directly).
 # All removals must happen in this single RUN: deleting /bin/sh would break any
 # subsequent RUN instruction.
-FROM registry.access.redhat.com/ubi9-micro@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db
+FROM registry.access.redhat.com/ubi9-micro@sha256:9a20f9b755ac6d976f5259bc482b244d61afc340fd3b435f4465d5b4c7ba6d50
 
 RUN rm -f /usr/bin/bash /usr/bin/sh \
     && echo "hello" > /hello.txt
