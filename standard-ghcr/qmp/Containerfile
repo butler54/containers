@@ -1,5 +1,5 @@
 # Build stage
-FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:f7497603ffe638e4c72dab107c1b1ae511bf2016cd81637bced6bc44fc056680 AS builder
+FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:00f211eb9f368422409d44a802f807ebfe47db4055bab6c3d359b4c71b92dd15 AS builder
 USER root
 RUN python3 -m venv /opt/venv
 # qmp-tui's console-script entry point is gated behind the "tui" extra
@@ -9,6 +9,6 @@ RUN /opt/venv/bin/pip install --no-cache-dir "qemu.qmp[tui]"
 USER ${CONTAINER_DEFAULT_USER}
 
 # Runtime stage
-FROM registry.access.redhat.com/hi/python:3.15@sha256:219c9e8528cf72c782c88f7d67849db97c9f22c663b1cc4eac5be42aed809352
+FROM registry.access.redhat.com/hi/python:3.15@sha256:10a25d476f0b16bea6ca51d74cd8b59f8ef2f5ddd01ce4a8b91a8f86a4ee636f
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
