@@ -1,4 +1,4 @@
-FROM registry.access.redhat.com/ubi9/podman@sha256:f5a4b803761ac7fb60931dc225041dba9678a4f6bffdb2dbe14f9a3ae3ac02bb
+FROM registry.access.redhat.com/ubi9/podman@sha256:0d2c74cfaeedc7402e1a24c6c9105a3d4ca0dac8181f67657ba1b0cfd0829e8b
 
 # ubi9/ubi is unresolvable for podman/buildah: appstream serves aardvark-dns
 # epoch 2, netavark needs >= 3. ubi9/podman carries it; base provides podman.
