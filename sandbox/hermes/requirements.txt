@@ -16,5 +16,5 @@
 # bumps, re-check these pins against hermes' pyproject and record any
 # divergence here. Dependabot (pip ecosystem) manages this file — see
 # .github/dependabot.yml.
-slack-bolt==1.31.1
-slack-sdk==3.51.0
+slack-bolt==1.31.2
+slack-sdk==3.53.0
