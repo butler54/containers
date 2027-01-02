@@ -1,0 +1,77 @@
+# tailscale-exporter — tailnet-level Prometheus exporter for the Tailscale API.
+#
+# Built here instead of using the upstream image
+# (ghcr.io/adinhodovic/tailscale-exporter): upstream ships an alpine-based
+# image of unknown provenance, and this repository's principle is that
+# published images come from pinned, rebuildable sources. The recipe follows
+# the trustee-bootstrap-helper precedent: pinned builder digest, pinned
+# upstream release tag asserted by rev-parse, static Go build, minimal
+# runtime.
+#
+# Provenance:
+#   - Source:      github.com/adinhodovic/tailscale-exporter (EXPORTER_REPO)
+#   - Release:     0.8.0 (EXPORTER_TAG)
+#   - Commit:      49270c1974cc2ac7da1a55ecd2d9c03c111a932b
+#                  (the commit tag 0.8.0 points at; see the release page)
+#   - Builder:     docker.io/library/golang:1.27.5-alpine, pinned by digest.
+#                  Upstream's go.mod requires go >= 1.27.3 at this tag.
+#
+# Why scratch + CA bundle rather than upstream's alpine runtime: the binary is
+# statically linked (CGO_ENABLED=0), so it needs no libc, shell, or userland.
+# Its only runtime dependency is TLS roots for https://api.tailscale.com, so
+# the runtime stage is `FROM scratch` plus the builder's
+# /etc/ssl/certs/ca-certificates.crt — a smaller and more auditable surface
+# than any base image. Non-root execution is enforced at the pod level
+# (numeric runAsNonRoot/runAsUser); scratch has no users, and a static binary
+# runs under any numeric UID.
+#
+# Multi-arch (linux/amd64 + linux/arm64): standard-ghcr.yml builds natively
+# per arch; buildah populates $TARGETOS/$TARGETARCH, which are forwarded to
+# GOOS/GOARCH. When unset (a plain local `podman build`), Go's native
+# platform defaults apply.
+#
+# Re-pin procedure (upstream releases often):
+#   1. Bump EXPORTER_TAG to the new release and EXPORTER_COMMIT to the commit
+#      the tag points at (github.com/adinhodovic/tailscale-exporter/tags).
+#   2. Re-verify or bump the builder digest
+#      (`skopeo inspect docker://library/golang:1.27.5-alpine`).
+#   3. Rebuild via the standard-ghcr workflow and let minilab feature 019
+#      update its digest reference.
+#
+# Build (from the repository root):
+#   podman build -f standard-ghcr/tailscale-exporter/Containerfile \
+#     -t tailscale-exporter standard-ghcr/tailscale-exporter
+
+FROM docker.io/library/golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+
+# git is only needed to fetch the pinned source; it does not reach the final
+# image. ca-certificates serves twice: TLS roots for the clone, and the CA
+# bundle copied into the runtime stage below.
+RUN apk add --no-cache git ca-certificates
+
+# Provided automatically by buildx/buildah (linux + amd64 | arm64). Declared
+# here so the build step sees them.
+ARG TARGETOS
+ARG TARGETARCH
+
+ARG EXPORTER_REPO=https://github.com/adinhodovic/tailscale-exporter
+ARG EXPORTER_TAG=0.8.0
+ARG EXPORTER_COMMIT=49270c1974cc2ac7da1a55ecd2d9c03c111a932b
+
+RUN git clone --quiet "${EXPORTER_REPO}" /src \
+ && git -C /src checkout --quiet "${EXPORTER_TAG}" \
+ && test "$(git -C /src rev-parse HEAD)" = "${EXPORTER_COMMIT}"
+
+WORKDIR /src
+# The assertion above guarantees /src is exactly the pinned release; fail the
+# build rather than silently compiling something else.
+RUN if [ -n "${TARGETARCH}" ]; then \
+       export GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH}"; \
+     fi \
+ && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' \
+        -o /out/tailscale-exporter ./cmd/tailscale-exporter
+
+FROM scratch
+COPY --from=build /out/tailscale-exporter /tailscale-exporter
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ENTRYPOINT ["/tailscale-exporter"]

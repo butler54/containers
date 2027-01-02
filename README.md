@@ -35,6 +35,7 @@ runners and merged into a manifest list with `podman`, same pattern as `sandbox/
 |----------------------|-----------------------------------------|-------------------------------------------------------------|
 | `standard-ghcr/trustee-bootstrap-helper` | `ghcr.io/butler54/trustee-bootstrap-helper:latest` | Static `bootstrap-helper` binary on `scratch`, built from a pinned [butler54/trustee-bootstrap](https://github.com/butler54/trustee-bootstrap) commit (see the Containerfile's `TB_COMMIT`). Init container of the Trustee CVM in the CoCo pattern POC. No shell: it only serves the unlock ceremony. |
 | `standard-ghcr/qmp`  | `ghcr.io/butler54/qmp:latest`          | `qemu.qmp[tui]` (`qmp-tui`, `qmp-shell`, `qmp-shell-wrap`) on the RH Hardened `hi/python` image; no entrypoint, run e.g. `podman run --rm -it ghcr.io/butler54/qmp:latest qmp-tui <host> <port>` |
+| `standard-ghcr/tailscale-exporter` | `ghcr.io/butler54/tailscale-exporter:latest` | Static `tailscale-exporter` binary from a pinned [adinhodovic/tailscale-exporter](https://github.com/adinhodovic/tailscale-exporter) release tag (see the Containerfile's `EXPORTER_TAG`/`EXPORTER_COMMIT`) on `scratch` plus the CA bundle — the exporter must reach `https://api.tailscale.com`. Consumer is minilab feature 019 (`specs/019-tailscale-exporter/`). |
 
 ## `sandbox` — openshell/sandboxctl images
 
