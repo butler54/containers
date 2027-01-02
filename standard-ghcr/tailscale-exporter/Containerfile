@@ -21,9 +21,10 @@
 # Its only runtime dependency is TLS roots for https://api.tailscale.com, so
 # the runtime stage is `FROM scratch` plus the builder's
 # /etc/ssl/certs/ca-certificates.crt — a smaller and more auditable surface
-# than any base image. Non-root execution is enforced at the pod level
-# (numeric runAsNonRoot/runAsUser); scratch has no users, and a static binary
-# runs under any numeric UID.
+# than any base image. The runtime stage defaults to a non-root numeric
+# UID/GID (USER below); pod-level runAsNonRoot/runAsUser is retained as
+# defense in depth. scratch has no /etc/passwd, so the USER must be numeric —
+# a static binary runs under any numeric UID.
 #
 # Multi-arch (linux/amd64 + linux/arm64): standard-ghcr.yml builds natively
 # per arch; buildah populates $TARGETOS/$TARGETARCH, which are forwarded to
@@ -74,4 +75,5 @@ RUN if [ -n "${TARGETARCH}" ]; then \
 FROM scratch
 COPY --from=build /out/tailscale-exporter /tailscale-exporter
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+USER 65532:65532
 ENTRYPOINT ["/tailscale-exporter"]
